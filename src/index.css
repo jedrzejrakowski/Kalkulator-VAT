@@ -485,8 +485,13 @@ select:focus {
 .category-grid {
   display: grid;
   gap: 8px;
-  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  /* Pięć kafelków: trzy w pierwszym rzędzie, dwa szersze (ubezpieczenia) w drugim —
+     bez samotnego kafelka na końcu. */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
+
+.category-grid > .category-tile { grid-column: span 2; }
+.category-grid > .category-tile:nth-child(n + 4) { grid-column: span 3; }
 
 .category-tile {
   display: flex;
@@ -860,6 +865,21 @@ select:focus {
   border-bottom: 1px solid var(--border);
   margin-bottom: 16px;
   overflow-x: auto;
+}
+
+/* Na wąskim ekranie trzy zakładki dzielą szerokość po równo i łamią napis,
+   zamiast chować ostatnią za krawędzią. */
+@media (max-width: 560px) {
+  .tabs-nav { gap: 0; overflow-x: visible; }
+  .tabs-nav .tab-btn {
+    flex: 1 1 0;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    padding: 8px 6px;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
 }
 
 .tab-btn {
