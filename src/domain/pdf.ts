@@ -4,20 +4,25 @@
  * Te same wiersze co w arkuszu Excela (`wierszeRozliczenia`), złożone na
  * stronach A4: tytuł, data, sekcje na szarym tle, pozycje w trzech
  * kolumnach (opis, kwota, uwaga) i akapity. Plik składamy sami, bez
- * biblioteki — jak arkusz w `xlsx.ts`. Czcionka to standardowa Helvetica,
- * której nie trzeba osadzać; polskie litery dostaje przez /Differences.
+ * biblioteki — jak arkusz w `xlsx.ts`.
+ *
+ * Czcionka jest osadzona w pliku (podzbiór Liberation Sans, `pdfCzcionki.ts`).
+ * Samo odwołanie do standardowej Helvetiki nie wystarczało: przeglądarka PDF
+ * podstawiała własną czcionkę i część z nich gubiła polskie litery. Tekst
+ * zapisujemy numerami znaków (Identity-H), a mapa /ToUnicode pozwala go
+ * wyszukiwać i kopiować.
  */
 import { DOMYSLNY_PLAN_KONT, type PlanKont } from './dekret';
 import { formatPln, formatRate } from './money';
-import { KODY, ROZNICE, SZEROKOSCI } from './pdfMetryki';
+import { CZCIONKI, type CzcionkaPdf } from './pdfCzcionki';
 import { wierszeRozliczenia, type Wartosc, type Wiersz } from './xlsx';
 import type { CalculationResult, CalculatorInput } from './types';
 
 export const TYP_PDF = 'application/pdf';
 
-type Krój = keyof typeof SZEROKOSCI;
+type Krój = keyof typeof CZCIONKI;
 
-/** Znaki, których Helvetica nie ma — zastępujemy je najbliższym odpowiednikiem. */
+/** Znaki spoza osadzonej czcionki — zastępujemy je najbliższym odpowiednikiem. */
 const ZAMIENNIKI: Record<string, string> = {
   '✓': 'OK',
   '₂': '2',
@@ -29,26 +34,26 @@ const ZAMIENNIKI: Record<string, string> = {
   '−': '-',
 };
 
-/** Tekst jako kody bajtów w kodowaniu fontu. */
-export function koduj(tekst: string): number[] {
+/** Tekst jako numery znaków (GID) w osadzonej czcionce. */
+export function koduj(tekst: string, kroj: Krój = 'zwykla'): number[] {
+  const { gid } = CZCIONKI[kroj];
   const kody: number[] = [];
   for (const znak of tekst) {
-    const zamiennik = ZAMIENNIKI[znak];
-    if (zamiennik !== undefined) {
-      kody.push(...koduj(zamiennik));
+    const g = gid[znak.codePointAt(0)!];
+    if (g !== undefined) {
+      kody.push(g);
       continue;
     }
-    const c = znak.codePointAt(0)!;
-    if (c >= 32 && c <= 126) kody.push(c);
-    else if (KODY[znak] !== undefined) kody.push(KODY[znak]);
-    else kody.push(63); // „?” zamiast znaku, którego font nie zna
+    const zamiennik = ZAMIENNIKI[znak];
+    if (zamiennik !== undefined) kody.push(...koduj(zamiennik, kroj));
+    else kody.push(gid[63]); // „?” zamiast znaku, którego czcionka nie zna
   }
   return kody;
 }
 
 export function szerokosc(tekst: string, kroj: Krój, rozmiar: number): number {
-  const tabela = SZEROKOSCI[kroj];
-  return (koduj(tekst).reduce((s, k) => s + tabela[k], 0) * rozmiar) / 1000;
+  const { szer } = CZCIONKI[kroj];
+  return (koduj(tekst, kroj).reduce((s, k) => s + szer[k], 0) * rozmiar) / 1000;
 }
 
 /** Łamie tekst na linie mieszczące się w zadanej szerokości. */
@@ -78,15 +83,11 @@ export function zlam(tekst: string, kroj: Krój, rozmiar: number, maks: number):
   return linie;
 }
 
-/** Ciąg znaków PDF w nawiasach: bajty powyżej ASCII jako kody ósemkowe. */
-function ciag(tekst: string): string {
-  let wynik = '(';
-  for (const k of koduj(tekst)) {
-    if (k === 40 || k === 41 || k === 92) wynik += `\\${String.fromCharCode(k)}`;
-    else if (k < 127) wynik += String.fromCharCode(k);
-    else wynik += `\\${k.toString(8).padStart(3, '0')}`;
-  }
-  return `${wynik})`;
+/** Ciąg znaków PDF: numery znaków po dwa bajty, zapisane szesnastkowo. */
+function ciag(tekst: string, kroj: Krój): string {
+  return `<${koduj(tekst, kroj)
+    .map((k) => k.toString(16).padStart(4, '0').toUpperCase())
+    .join('')}>`;
 }
 
 /** Tekst w metadanych pliku: UTF-16 z BOM, zapisany szesnastkowo. */
@@ -140,7 +141,7 @@ class Strony {
 
   tekst(x: number, y: number, t: string, kroj: Krój, rozmiar: number, kolor = KOLOR.tekst) {
     const font = kroj === 'gruba' ? 'F2' : 'F1';
-    this.biezaca.push(`BT ${kolor} /${font} ${rozmiar} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td ${ciag(t)} Tj ET`);
+    this.biezaca.push(`BT ${kolor} /${font} ${rozmiar} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td ${ciag(t, kroj)} Tj ET`);
   }
 
   tekstDoPrawej(prawa: number, y: number, t: string, kroj: Krój, rozmiar: number, kolor = KOLOR.tekst) {
@@ -233,7 +234,7 @@ function uloz(wiersze: Wiersz[]): string[][] {
   s.strony.forEach((polecenia, i) => {
     const y = MARGINES.dol - 24;
     const font = (t: string, x: number) =>
-      `BT ${KOLOR.szary} /F1 ${ROZMIAR.stopka} Tf ${x.toFixed(2)} ${y} Td ${ciag(t)} Tj ET`;
+      `BT ${KOLOR.szary} /F1 ${ROZMIAR.stopka} Tf ${x.toFixed(2)} ${y} Td ${ciag(t, 'zwykla')} Tj ET`;
     const nr = `Strona ${i + 1} z ${n}`;
     polecenia.push(
       font('Kalkulator celów mieszanych — samochód osobowy w firmie', MARGINES.lewy),
@@ -249,6 +250,67 @@ function dataPdf(d: Date): string {
   return `D:${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/** Dane binarne jako ciąg znaków o kodach 0–255 — tak budujemy cały plik. */
+const binarnie = (base64: string) => atob(base64);
+
+/** Mapa /ToUnicode: numer znaku → znak Unicode, żeby tekst dało się kopiować i wyszukiwać. */
+function mapaUnicode(c: CzcionkaPdf): string {
+  const hex4 = (n: number) => n.toString(16).padStart(4, '0').toUpperCase();
+  const utf16 = (cp: number) =>
+    cp > 0xffff ? hex4(0xd800 + ((cp - 0x10000) >> 10)) + hex4(0xdc00 + ((cp - 0x10000) & 0x3ff)) : hex4(cp);
+  const pary = new Map<number, number>();
+  for (const [cp, g] of Object.entries(c.gid)) if (!pary.has(g)) pary.set(g, Number(cp));
+  const wpisy = [...pary].map(([g, cp]) => `<${hex4(g)}> <${utf16(cp)}>`);
+  const bloki: string[] = [];
+  // Specyfikacja dopuszcza najwyżej 100 wpisów w jednym bloku beginbfchar.
+  for (let i = 0; i < wpisy.length; i += 100) {
+    const czesc = wpisy.slice(i, i + 100);
+    bloki.push(`${czesc.length} beginbfchar\n${czesc.join('\n')}\nendbfchar`);
+  }
+  return [
+    '/CIDInit /ProcSet findresource begin',
+    '12 dict begin',
+    'begincmap',
+    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+    '/CMapName /Adobe-Identity-UCS def',
+    '/CMapType 2 def',
+    '1 begincodespacerange',
+    '<0000> <FFFF>',
+    'endcodespacerange',
+    ...bloki,
+    'endcmap',
+    'CMapName currentdict /CMap defineresource pop',
+    'end',
+    'end',
+  ].join('\n');
+}
+
+/**
+ * Osadza czcionkę jako Type0 / CIDFontType2 z kodowaniem Identity-H
+ * i zwraca numer obiektu czcionki do zasobów strony.
+ */
+function osadz(dodaj: (tresc: string) => number, c: CzcionkaPdf, przedrostek: string): number {
+  const nazwa = `/${przedrostek}+${c.nazwa}`;
+  const ttf = binarnie(c.dane);
+  const plikFontu = dodaj(`<< /Length ${ttf.length} /Length1 ${ttf.length} >>\nstream\n${ttf}\nendstream`);
+  const opis = dodaj(
+    `<< /Type /FontDescriptor /FontName ${nazwa} /Flags 32 /FontBBox [${c.bbox.join(' ')}] ` +
+      `/ItalicAngle 0 /Ascent ${c.wznoszenie} /Descent ${c.obnizenie} /CapHeight ${c.wersaliki} ` +
+      `/StemV 80 /FontFile2 ${plikFontu} 0 R >>`,
+  );
+  const cid = dodaj(
+    `<< /Type /Font /Subtype /CIDFontType2 /BaseFont ${nazwa} ` +
+      `/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> ` +
+      `/FontDescriptor ${opis} 0 R /CIDToGIDMap /Identity /DW 1000 /W [0 [${c.szer.join(' ')}]] >>`,
+  );
+  const cmapa = mapaUnicode(c);
+  const unicode = dodaj(`<< /Length ${cmapa.length} >>\nstream\n${cmapa}\nendstream`);
+  return dodaj(
+    `<< /Type /Font /Subtype /Type0 /BaseFont ${nazwa} /Encoding /Identity-H ` +
+      `/DescendantFonts [${cid} 0 R] /ToUnicode ${unicode} 0 R >>`,
+  );
+}
+
 /** Składa obiekty w plik PDF z tablicą odsyłaczy. */
 function zloz(strony: string[][], kiedy: Date): Uint8Array {
   const obiekty: string[] = [];
@@ -257,9 +319,8 @@ function zloz(strony: string[][], kiedy: Date): Uint8Array {
 
   const katalog = dodaj('');
   const drzewo = dodaj('');
-  const kodowanie = dodaj(`<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences ${ROZNICE} >>`);
-  const f1 = dodaj(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding ${kodowanie} 0 R >>`);
-  const f2 = dodaj(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding ${kodowanie} 0 R >>`);
+  const f1 = osadz(dodaj, CZCIONKI.zwykla, 'KALKUA');
+  const f2 = osadz(dodaj, CZCIONKI.gruba, 'KALKUB');
   const info = dodaj(
     `<< /Title ${ciagMetadanych('Rozliczenie — samochód osobowy w firmie')} /Producer ${ciagMetadanych(
       'Kalkulator celów mieszanych',
@@ -280,7 +341,8 @@ function zloz(strony: string[][], kiedy: Date): Uint8Array {
   obiekty[katalog - 1] = `<< /Type /Catalog /Pages ${drzewo} 0 R >>`;
   obiekty[drzewo - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
 
-  // Wszystkie znaki mają kody < 256, więc długość w znakach = długość w bajtach.
+  // Wszystkie znaki mają kody < 256 (także osadzona czcionka), więc długość
+  // w znakach = długość w bajtach.
   let plik = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
   const przesuniecia: number[] = [];
   obiekty.forEach((tresc, i) => {

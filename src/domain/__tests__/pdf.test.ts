@@ -20,6 +20,32 @@ const rataBnp: CalculatorInput = {
 
 const jakoTekst = (b: Uint8Array) => Array.from(b, (k) => String.fromCharCode(k)).join('');
 
+/**
+ * Odczytuje tekst stron tak jak przeglądarka PDF przy kopiowaniu: numery
+ * znaków z poleceń Tj tłumaczy przez mapę /ToUnicode właściwej czcionki.
+ */
+function odczytaj(pdf: string): string {
+  const obiekt = (nr: string) => {
+    const start = pdf.indexOf(`\n${nr} 0 obj\n`);
+    return pdf.slice(start, pdf.indexOf('endobj', start));
+  };
+  const mapy = new Map<string, Map<string, string>>();
+  for (const m of pdf.matchAll(/\/(F\d) (\d+) 0 R/g)) {
+    if (mapy.has(m[1])) continue;
+    const nrMapy = /\/ToUnicode (\d+) 0 R/.exec(obiekt(m[2]))![1];
+    const mapa = new Map<string, string>();
+    for (const p of obiekt(nrMapy).matchAll(/<([0-9A-F]{4})> <([0-9A-F]{4})>/g))
+      mapa.set(p[1], String.fromCharCode(parseInt(p[2], 16)));
+    mapy.set(m[1], mapa);
+  }
+  const linie: string[] = [];
+  for (const t of pdf.matchAll(/\/(F\d) [\d.]+ Tf [^<]*<([0-9A-F]*)> Tj/g)) {
+    const mapa = mapy.get(t[1])!;
+    linie.push((t[2].match(/.{4}/g) ?? []).map((k) => mapa.get(k) ?? '?').join(''));
+  }
+  return linie.join('\n');
+}
+
 describe('plik PDF rozliczenia', () => {
   const pdf = jakoTekst(plikPdf(rataBnp, calculate(rataBnp), new Date(2026, 10, 25, 12, 0)));
 
@@ -40,27 +66,39 @@ describe('plik PDF rozliczenia', () => {
     }
   });
 
-  it('zawiera dekret i polskie litery w kodowaniu fontu', () => {
-    expect(pdf).toContain('(Wn 402-13)');
-    expect(pdf).toContain('1492,17');
-    // „ł” to kod 178 (ósemkowo 262), „ą” 172 (254) — przez /Differences.
-    expect(pdf).toContain('/Differences');
-    expect(pdf).toContain('\\262');
+  it('osadza czcionkę z mapą Unicode', () => {
+    expect(pdf).toContain('/FontFile2');
+    expect(pdf).toContain('/Encoding /Identity-H');
+    expect(pdf).toContain('/ToUnicode');
+    // Bez odwołania do nieosadzonej Helvetiki — to ona gubiła polskie litery.
+    expect(pdf).not.toContain('/BaseFont /Helvetica');
+  });
+
+  it('zawiera dekret i polskie litery, odczytane przez mapę /ToUnicode', () => {
+    const tekst = odczytaj(pdf);
+    expect(tekst).toContain('Wn 402-13');
+    expect(tekst).toContain('1492,17');
+    expect(tekst).toContain('Kalkulator celów mieszanych');
+    expect(tekst).toContain('Dane wejściowe');
+    expect(tekst).toContain('Działalność statutowa');
+    expect(tekst).not.toContain('?');
   });
 
   it('ma przynajmniej jedną stronę A4 i numery stron', () => {
     const stron = Number(/\/Type \/Pages \/Kids \[[^\]]*\] \/Count (\d+)/.exec(pdf)![1]);
     expect(stron).toBeGreaterThanOrEqual(1);
     expect(pdf).toContain('/MediaBox [0 0 595.28 841.89]');
-    expect(pdf).toContain(`(Strona 1 z ${stron})`);
+    expect(odczytaj(pdf)).toContain(`Strona 1 z ${stron}`);
   });
 });
 
 describe('tekst w PDF', () => {
-  it('koduje polskie litery i zastępuje znaki spoza fontu', () => {
-    expect(koduj('ąćęłńśźż ĄĆĘŁŃŚŹŻ ó')).not.toContain(63);
-    expect(koduj('✓')).toEqual([79, 75]); // „OK”
-    expect(koduj('CO₂')).toEqual([67, 79, 50]);
+  it('koduje polskie litery i zastępuje znaki spoza czcionki', () => {
+    const pytajnik = koduj('?')[0];
+    expect(koduj('ąćęłńśźż ĄĆĘŁŃŚŹŻ óÓ')).not.toContain(pytajnik);
+    expect(koduj('ąę', 'gruba')).not.toContain(koduj('?', 'gruba')[0]);
+    expect(koduj('✓')).toEqual(koduj('OK'));
+    expect(koduj('—„”…')).not.toContain(pytajnik);
   });
 
   it('łamie długi tekst tak, że każda linia mieści się w kolumnie', () => {
