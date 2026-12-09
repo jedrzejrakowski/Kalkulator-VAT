@@ -18,12 +18,6 @@ export const VEHICLE_LIMITS: Record<Powertrain, number> = {
  */
 export const DEFAULT_AC_LIMIT = 150_000;
 
-export const POWERTRAIN_LABELS: Record<Powertrain, string> = {
-  emissionHigh: 'Spalinowy — emisja CO₂ od 50 g/km',
-  emissionLow: 'Niskoemisyjny — emisja CO₂ poniżej 50 g/km',
-  zeroEmission: 'Elektryczny lub wodorowy',
-};
-
 export function statutoryLimit(powertrain: Powertrain): number {
   return VEHICLE_LIMITS[powertrain];
 }

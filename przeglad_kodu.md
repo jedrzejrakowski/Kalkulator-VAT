@@ -2,6 +2,9 @@
 
 Data: 2026-12-09. Stan: `main` @ 9abdac9. Testy: 171 przechodzi, `tsc -b` i build czyste.
 
+**Poprawione na tej gałęzi:** 1, 2, 3, 4 (`POWERTRAIN_LABELS`), 6 (tryb kwoty wraca po leasingu), 7.
+Zostają: 8 (CI), 10 (do decyzji księgowej).
+
 ## Błędy (do poprawy)
 
 1. **Opis księgowania leasingu kłamie przy odsetkach „w całości”.**
