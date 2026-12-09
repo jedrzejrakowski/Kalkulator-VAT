@@ -144,6 +144,15 @@ describe('leasing operacyjny', () => {
     expect(result.nkup).toBe(1003.5);
   });
 
+  it('opis księgowania wspomina 25% odsetek tylko przy odsetkach w 75%', () => {
+    const rata = (interest75: boolean) =>
+      calculate(
+        input({ category: 'leasing', amountMode: 'net', amount: 2000, interestNet: 400, interest75 }),
+      ).booking.join(' ');
+    expect(rata(true)).toContain('25% części odsetkowej');
+    expect(rata(false)).not.toContain('odsetkowej');
+  });
+
   it('bez wartości pojazdu ostrzega i nie stosuje limitu', () => {
     const result = calculate(
       input({ category: 'leasing', amountMode: 'net', amount: 2000, vehicleValue: 0 }),

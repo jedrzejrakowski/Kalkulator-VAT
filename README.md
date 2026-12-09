@@ -26,9 +26,10 @@ połowy odliczeniu podlega 50%, czyli 25% całości.
 Prewspółczynnik i proporcję sprzedaży zaokrągla się w górę do pełnych procentów
 (art. 86 ust. 2g i art. 90 ust. 4 ustawy o VAT), dlatego pola przyjmują wyłącznie liczby całkowite.
 
-Przycisk „Zapisz jako PDF” pod wynikiem otwiera okno drukowania przeglądarki — tam wybierz
-„Zapisz jako PDF”. Plik zawiera datę wyliczenia, dane wejściowe, wynik, opis księgowania
-i podstawę prawną.
+Przycisk „Zapisz jako PDF” pod wynikiem pobiera gotowy plik PDF (składa go `src/domain/pdf.ts`,
+bez okna drukowania). Plik zawiera datę wyliczenia, dane wejściowe, wynik, dekret, opis
+księgowania i podstawę prawną. W zainstalowanej aplikacji przycisk „Drukuj dekret” w pasku
+tytułu otwiera zwykłe okno drukowania.
 
 „Pobierz Excel” zapisuje to samo jako arkusz .xlsx — kwoty i procenty są liczbami, a nie
 tekstem, więc można na nich dalej liczyć. Plik składa `src/domain/xlsx.ts` z archiwum ZIP
@@ -39,17 +40,17 @@ z `src/domain/zip.ts` (ten sam co w Kalkulatorze walut), bez dodatkowej bibliote
 | Wydatek | Koszt podatkowy |
 | --- | --- |
 | Eksploatacja — paliwo, serwis, opony, myjnia, parking | 75% podstawy |
-| Rata leasingu, najmu, dzierżawy | część kapitałowa objęta limitem, odsetkowa w 75% |
+| Rata leasingu, najmu, dzierżawy | część kapitałowa objęta limitem, odsetkowa w całości (do wyboru 75%) |
 | Zakup samochodu | odpisy amortyzacyjne objęte limitem |
 | Ubezpieczenie AC, GAP | proporcjonalnie do limitu 150 000 zł |
 | Ubezpieczenie OC, NNW, assistance | w całości |
 
 Przy racie leasingu wpisuje się osobno kapitał i odsetki netto — tak, jak stoją w dwóch
 pozycjach faktury. Limit wartości pojazdu obejmuje tylko kapitał. Odsetki wraz z nieodliczonym
-VAT od nich limitowi nie podlegają, ale są kosztem używania samochodu, więc przy użytku
-mieszanym wchodzą do kosztów w 75% — z reguły 75% wyłączona jest tylko część kapitałowa
-(objaśnienia podatkowe MF z 9 lipca 2019 r.). Przełącznik „Odsetki w kosztach w 75%” pozwala
-ująć je w całości, jeśli tak zdecyduje księgowość.
+VAT od nich limitowi nie podlegają. Domyślnie wchodzą do kosztów w całości, jako koszt
+finansowania. Przełącznik „Odsetki w kosztach” → „75%” traktuje je jak inne wydatki na używanie
+samochodu i wyłącza 25% z kosztów (art. 23 ust. 1 pkt 46a ustawy o PIT, art. 16 ust. 1 pkt 51
+ustawy o CIT; objaśnienia podatkowe MF z 9 kwietnia 2020 r.) — jeśli tak zdecyduje księgowość.
 
 Podstawą kosztu jest zawsze kwota netto powiększona o VAT niepodlegający odliczeniu
 (art. 23 ust. 5a ustawy o PIT, art. 16 ust. 5a ustawy o CIT).

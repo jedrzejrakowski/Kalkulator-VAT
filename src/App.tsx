@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { NumberField, PercentField } from './components/fields';
 import { CategoryIcon, ClearIcon, GearIcon, MoonIcon, SunIcon } from './components/Icons';
@@ -150,15 +150,22 @@ export default function App() {
   const patch = (changes: Partial<CalculatorInput>) =>
     setInput((current) => ({ ...current, ...changes }));
 
-  const changeCategory = (category: ExpenseCategory) =>
+  // Tryb kwoty sprzed wejścia w leasing — po wyjściu wraca, żeby brutto nie zostało wpisane jako netto.
+  const trybPrzedLeasingiem = useRef<AmountMode>(input.amountMode);
+
+  const changeCategory = (category: ExpenseCategory) => {
+    const doLeasingu = category === 'leasing' && input.category !== 'leasing';
+    const zLeasingu = category !== 'leasing' && input.category === 'leasing';
+    if (doLeasingu) trybPrzedLeasingiem.current = input.amountMode;
     // Ubezpieczenia są zwolnione z VAT, więc stawka wraca do zera i z powrotem do 23%.
     patch({
       category,
       vatRatePercent: isVatExempt(category) ? 0 : input.vatRatePercent || 23,
       interestNet: category === 'leasing' ? input.interestNet : 0,
       // Faktura leasingowa podaje kapitał i odsetki netto — tak też je wpisujemy.
-      amountMode: category === 'leasing' ? 'net' : input.amountMode,
+      amountMode: category === 'leasing' ? 'net' : zLeasingu ? trybPrzedLeasingiem.current : input.amountMode,
     });
+  };
 
   /** Wariant bezpieczniejszy: zeruje kwoty bieżącej faktury, zachowując podmiot, limity i plan kont. */
   const wyczyscFakture = () => patch({ amount: 0, interestNet: 0 });

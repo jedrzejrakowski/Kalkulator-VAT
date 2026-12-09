@@ -40,7 +40,7 @@ function bookingNotes(input: CalculatorInput, result: Omit<CalculationResult, 'b
       break;
     case 'leasing':
       notes.push(
-        `Ratę zaksięguj w kwocie ${formatPln(result.costBase)}; poza kosztami podatkowymi pozostaje ${formatPln(result.nkup)} — część kapitałowa ponad limit i 25% części odsetkowej.`,
+        `Ratę zaksięguj w kwocie ${formatPln(result.costBase)}; poza kosztami podatkowymi pozostaje ${formatPln(result.nkup)} — część kapitałowa ponad limit${input.interest75 ? ' i 25% części odsetkowej' : ''}.`,
       );
       break;
     case 'purchase':
